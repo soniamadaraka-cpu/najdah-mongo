@@ -1,0 +1,71 @@
+# Najdah Website Backend
+
+The API behind the Najdah website (`../najdah-website`): contact form, newsletter,
+donations (M-Pesa and card) and the staff dashboard at `/admin` on the website.
+
+Node.js + Express, with SQLite built into Node, so there's no separate database to install.
+
+## Getting started
+
+Needs Node.js 22.13 or newer.
+
+```bash
+npm install
+cp .env.example .env     # then edit .env (at least ADMIN_PASSWORD and SESSION_SECRET)
+npm run dev              # API on http://localhost:3001 (restarts on file changes)
+```
+
+Run the website (`npm run dev` in `../najdah-website`) at the same time; it forwards
+`/api` calls here.
+
+## Folder layout
+```
+src/
+  index.js          server setup, security, error handling
+  config.js         reads settings from .env
+  db.js             database tables (data/najdah.db)
+  auth.js           admin login cookie
+  mail.js           email notifications
+  validate.js       input checks
+  routes/
+    public.js       POST /api/contact, POST /api/newsletter, POST /api/newsletter/unsubscribe
+    donations.js    /api/donations/... (M-Pesa, Stripe, status)
+    admin.js        /api/admin/... (login, messages, subscribers, donations)
+  payments/
+    mpesa.js        Safaricom Daraja STK push
+    stripe.js       Stripe Checkout + webhook check
+data/najdah.db      all saved data: BACK THIS UP
+```
+
+## Settings (.env)
+| Setting | What it is |
+| --- | --- |
+| `SITE_URL` | The website's public address (Stripe sends donors back here) |
+| `API_URL` | This backend's public address (Safaricom sends M-Pesa results here) |
+| `CORS_ORIGINS` | Website address(es) allowed to use this API |
+| `ADMIN_PASSWORD`, `SESSION_SECRET` | Staff dashboard login |
+| `SMTP_*`, `MAIL_TO` | Email account for notifications (without it, emails are printed in the log) |
+| `MPESA_*` | Safaricom Daraja keys |
+| `STRIPE_*` | Stripe keys |
+
+Each payment method switches on by itself once its keys are filled in.
+
+**M-Pesa:** create an app at https://developer.safaricom.co.ke and test with
+`MPESA_ENV=sandbox`. Then apply for "Go Live" with Najdah's paybill/till number and set
+`MPESA_ENV=production`. `API_URL` must be a public https address Safaricom can reach.
+
+**Cards:** in Stripe, add a webhook to `<API_URL>/api/donations/stripe/webhook` for
+`checkout.session.completed` and `checkout.session.expired`, and put its signing secret in
+`STRIPE_WEBHOOK_SECRET`.
+
+## Deploying
+Host it on any service that runs Node.js (a VPS, Render, Railway, cPanel "Setup Node.js
+App"), ideally at a subdomain like `https://api.najdah.org` so the admin login cookie
+works with the website at `https://najdah.org`.
+
+```bash
+npm install --omit=dev
+NODE_ENV=production npm start
+```
+
+Then set `VITE_API_URL=https://api.najdah.org` in the website's `.env` and rebuild it.

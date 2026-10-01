@@ -1,0 +1,22 @@
+{
+  "name": "najdah-website-backend",
+  "private": true,
+  "version": "1.0.0",
+  "description": "API for the Najdah website: contact form, newsletter, donations (M-Pesa, Stripe) and staff dashboard",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/index.js",
+    "start": "node --env-file-if-exists=.env src/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.7.0",
+    "helmet": "^8.3.0",
+    "nodemailer": "^10.0.13"
+  }
+}
