@@ -7,7 +7,7 @@ import * as v from '../validate.js'
 import { stkPush, parseCallback } from '../payments/mpesa.js'
 import { createCheckout, verifyWebhook } from '../payments/stripe.js'
 
-export const DONATION_TYPES = ['Sadaqah', 'Zakat', 'Qurbani', 'General']
+export const DONATION_TYPES = ['Sadaqah', 'Zakat', 'Qurbani', 'Humanitarian Relief', 'General']
 
 const router = Router()
 const payLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: 'draft-8', legacyHeaders: false })
