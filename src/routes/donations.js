@@ -7,7 +7,17 @@ import * as v from '../validate.js'
 import { stkPush, parseCallback } from '../payments/mpesa.js'
 import { createCheckout, verifyWebhook } from '../payments/stripe.js'
 
-export const DONATION_TYPES = ['Sadaqah', 'Zakat', 'Qurbani', 'Humanitarian Relief', 'General']
+// Each type has the M-Pesa account name Najdah sees on the payment (max 12 characters).
+// Keep in step with GIVING_TYPES in the website (najdah-website/src/data/giving.js).
+export const ACCOUNTS = {
+  Sadaqah: 'SADAQAH',
+  Zakat: 'ZAKAT',
+  Qurbani: 'QURBANI',
+  'Humanitarian Relief': 'RELIEF',
+  'Orphan Support': 'ORPHANS',
+  General: 'GENERAL',
+}
+export const DONATION_TYPES = Object.keys(ACCOUNTS)
 
 const router = Router()
 const payLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: 'draft-8', legacyHeaders: false })
@@ -48,7 +58,7 @@ router.post('/mpesa', payLimit, async (req, res) => {
     .run(type, amount, phone, name || null)
 
   try {
-    const checkoutId = await stkPush({ phone, amount, reference: 'Najdah', description: type })
+    const checkoutId = await stkPush({ phone, amount, reference: ACCOUNTS[type], description: type })
     db.prepare('UPDATE donations SET provider_ref = ? WHERE id = ?').run(checkoutId, id)
   } catch (err) {
     markDonation('id', id, { status: 'failed', note: err.message })
