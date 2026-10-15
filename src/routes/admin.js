@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
 import { db } from '../db.js'
+import { ACCOUNTS } from './donations.js'
 import { checkPassword, setSession, clearSession, isLoggedIn, requireAdmin } from '../auth.js'
 import { HttpError } from '../validate.js'
 
@@ -68,6 +69,22 @@ router.get('/subscribers.csv', (_req, res) => {
 router.delete('/subscribers/:id', (req, res) => {
   db.prepare('DELETE FROM subscribers WHERE id = ?').run(Number(req.params.id))
   res.json({ ok: true })
+})
+
+// Spreadsheet for the treasurer: every donation with its purpose and the M-Pesa account it was paid to,
+// so it can be matched against the Paybill and bank statements.
+router.get('/donations.csv', (_req, res) => {
+  const rows = db.prepare('SELECT * FROM donations ORDER BY created_at').all()
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
+  const head = ['date', 'status', 'purpose', 'mpesa_account', 'amount', 'currency', 'method', 'receipt', 'donor_name', 'phone', 'email', 'note']
+  const lines = rows.map((d) =>
+    [d.created_at, d.status, d.type, ACCOUNTS[d.type] ?? '', d.amount, d.currency, d.method === 'mpesa' ? 'M-Pesa' : 'Card', d.receipt, d.name, d.phone, d.email, d.note]
+      .map(cell)
+      .join(','),
+  )
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+  res.setHeader('Content-Disposition', `attachment; filename="najdah-donations-${new Date().toISOString().slice(0, 10)}.csv"`)
+  res.send('﻿' + [head.join(','), ...lines].join('\n')) // BOM so Excel shows names correctly
 })
 
 router.get('/donations', (_req, res) => {
