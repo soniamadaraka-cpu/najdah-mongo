@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
-import { db } from '../db.js'
+import { Message, Subscriber } from '../db.js'
 import { notify } from '../mail.js'
 import * as v from '../validate.js'
 
@@ -21,12 +21,7 @@ router.post('/contact', formLimit, async (req, res) => {
     subject: v.oneOf(req.body.subject, 'Subject', SUBJECTS),
     message: v.text(req.body.message, 'Message', { max: 5000 }),
   }
-  db.prepare('INSERT INTO messages (name, email, subject, message) VALUES (?, ?, ?, ?)').run(
-    msg.name,
-    msg.email,
-    msg.subject,
-    msg.message,
-  )
+  await Message.create(msg)
 
   await notify({
     subject: `[Website] ${msg.subject} — ${msg.name}`,
@@ -36,18 +31,19 @@ router.post('/contact', formLimit, async (req, res) => {
   res.status(201).json({ ok: true })
 })
 
-router.post('/newsletter', formLimit, (req, res) => {
+router.post('/newsletter', formLimit, async (req, res) => {
   if (req.body.website) return res.json({ ok: true })
   const address = v.email(req.body.email)
-  db.prepare('INSERT OR IGNORE INTO subscribers (email) VALUES (?)').run(address)
+  // add the address once; subscribing again changes nothing
+  await Subscriber.updateOne({ email: address }, { $setOnInsert: { email: address } }, { upsert: true })
   res.status(201).json({ ok: true })
 })
 
 // Anyone can remove an address from the list. The reply is the same whether or not the address
 // was subscribed, so this can't be used to find out who is on the list.
-router.post('/newsletter/unsubscribe', formLimit, (req, res) => {
+router.post('/newsletter/unsubscribe', formLimit, async (req, res) => {
   const address = v.email(req.body.email)
-  db.prepare('DELETE FROM subscribers WHERE email = ?').run(address)
+  await Subscriber.deleteOne({ email: address })
   res.json({ ok: true })
 })
 

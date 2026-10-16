@@ -1,6 +1,6 @@
 import express, { Router } from 'express'
 import rateLimit from 'express-rate-limit'
-import { db } from '../db.js'
+import { Donation, isId } from '../db.js'
 import { config, mpesaEnabled, stripeEnabled } from '../config.js'
 import { notify } from '../mail.js'
 import * as v from '../validate.js'
@@ -22,12 +22,14 @@ export const DONATION_TYPES = Object.keys(ACCOUNTS)
 const router = Router()
 const payLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: 'draft-8', legacyHeaders: false })
 
-function markDonation(where, value, { status, receipt, note }) {
-  const row = db.prepare(`SELECT * FROM donations WHERE ${where} = ?`).get(value)
+// `filter` finds the donation, e.g. { _id: id } or { provider_ref: checkoutId }
+async function markDonation(filter, { status, receipt, note }) {
+  const row = await Donation.findOne(filter)
   if (!row || row.status === 'paid') return row // never downgrade a completed donation
-  db.prepare(
-    "UPDATE donations SET status = ?, receipt = COALESCE(?, receipt), note = ?, updated_at = datetime('now') WHERE id = ?",
-  ).run(status, receipt ?? null, note ?? null, row.id)
+  row.status = status
+  if (receipt) row.receipt = receipt
+  row.note = note ?? undefined
+  await row.save()
   if (status === 'paid') {
     notify({
       subject: `[Website] New donation: ${row.currency} ${row.amount} (${row.type})`,
@@ -53,28 +55,26 @@ router.post('/mpesa', payLimit, async (req, res) => {
   const phone = v.kenyanPhone(req.body.phone)
   const name = v.text(req.body.name, 'Name', { max: 120, required: false })
 
-  const { lastInsertRowid: id } = db
-    .prepare("INSERT INTO donations (method, type, amount, currency, phone, name) VALUES ('mpesa', ?, ?, 'KES', ?, ?)")
-    .run(type, amount, phone, name || null)
+  const donation = await Donation.create({ method: 'mpesa', type, amount, currency: 'KES', phone, name: name || undefined })
 
   try {
-    const checkoutId = await stkPush({ phone, amount, reference: ACCOUNTS[type], description: type })
-    db.prepare('UPDATE donations SET provider_ref = ? WHERE id = ?').run(checkoutId, id)
+    donation.provider_ref = await stkPush({ phone, amount, reference: ACCOUNTS[type], description: type })
+    await donation.save()
   } catch (err) {
-    markDonation('id', id, { status: 'failed', note: err.message })
+    await markDonation({ _id: donation._id }, { status: 'failed', note: err.message })
     throw err
   }
-  res.status(201).json({ id: Number(id) })
+  res.status(201).json({ id: donation.id })
 })
 
 // Safaricom calls this with the result of the PIN prompt.
-router.post('/mpesa/callback', (req, res) => {
+router.post('/mpesa/callback', async (req, res) => {
   if (!config.mpesa.callbackToken || req.query.token !== config.mpesa.callbackToken) {
     return res.status(403).json({ ResultCode: 1, ResultDesc: 'Rejected' })
   }
   const result = parseCallback(req.body)
   if (result) {
-    markDonation('provider_ref', result.checkoutId, {
+    await markDonation({ provider_ref: result.checkoutId }, {
       status: result.paid ? 'paid' : 'failed',
       receipt: result.receipt,
       note: result.note,
@@ -90,37 +90,43 @@ router.post('/card', payLimit, async (req, res) => {
   const email = v.email(req.body.email, { required: false })
   const name = v.text(req.body.name, 'Name', { max: 120, required: false })
 
-  const { lastInsertRowid: id } = db
-    .prepare("INSERT INTO donations (method, type, amount, currency, email, name) VALUES ('card', ?, ?, ?, ?, ?)")
-    .run(type, amount, config.stripe.currency.toUpperCase(), email || null, name || null)
+  const donation = await Donation.create({
+    method: 'card',
+    type,
+    amount,
+    currency: config.stripe.currency.toUpperCase(),
+    email: email || undefined,
+    name: name || undefined,
+  })
 
   try {
-    const { sessionId, url } = await createCheckout({ donationId: Number(id), amount, type, email })
-    db.prepare('UPDATE donations SET provider_ref = ? WHERE id = ?').run(sessionId, id)
-    res.status(201).json({ id: Number(id), url })
+    const { sessionId, url } = await createCheckout({ donationId: donation.id, amount, type, email })
+    donation.provider_ref = sessionId
+    await donation.save()
+    res.status(201).json({ id: donation.id, url })
   } catch (err) {
-    markDonation('id', id, { status: 'failed', note: err.message })
+    await markDonation({ _id: donation._id }, { status: 'failed', note: err.message })
     throw err
   }
 })
 
 // Stripe calls this when a checkout completes. Needs the raw body to verify the signature.
-router.post('/stripe/webhook', express.raw({ type: 'application/json' }), (req, res) => {
+router.post('/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
   const event = config.stripe.webhookSecret && verifyWebhook(req.body.toString('utf8'), req.headers['stripe-signature'])
   if (!event) return res.status(400).send('Invalid signature')
 
   const session = event.data?.object
   if (event.type === 'checkout.session.completed' && session?.payment_status === 'paid') {
-    markDonation('provider_ref', session.id, { status: 'paid', receipt: session.payment_intent })
+    await markDonation({ provider_ref: session.id }, { status: 'paid', receipt: session.payment_intent })
   } else if (event.type === 'checkout.session.expired') {
-    markDonation('provider_ref', session.id, { status: 'failed', note: 'Checkout expired' })
+    await markDonation({ provider_ref: session.id }, { status: 'failed', note: 'Checkout expired' })
   }
   res.json({ received: true })
 })
 
 // The donate page polls this while the donor confirms on their phone.
-router.get('/:id/status', (req, res) => {
-  const row = db.prepare('SELECT status, note FROM donations WHERE id = ?').get(Number(req.params.id))
+router.get('/:id/status', async (req, res) => {
+  const row = isId(req.params.id) ? await Donation.findById(req.params.id, 'status note') : null
   if (!row) throw new v.HttpError(404, 'Donation not found')
   res.json({ status: row.status, note: row.status === 'failed' ? row.note : null })
 })

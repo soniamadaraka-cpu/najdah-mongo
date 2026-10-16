@@ -3,7 +3,10 @@
 The API behind the Najdah website (`../najdah-website`): contact form, newsletter,
 donations (M-Pesa and card) and the staff dashboard at `/admin` on the website.
 
-Node.js + Express, with SQLite built into Node, so there's no separate database to install.
+Node.js + Express, with **MongoDB** (Atlas) through Mongoose. Najdah can browse the data in the Atlas dashboard
+(Database → Browse Collections: `messages`, `subscribers`, `donations`).
+
+The last SQLite version is saved as the git tag `sqlite-version`.
 
 ## Getting started
 
@@ -23,7 +26,9 @@ Run the website (`npm run dev` in `../najdah-website`) at the same time; it forw
 src/
   index.js          server setup, security, error handling
   config.js         reads settings from .env
-  db.js             database tables (data/najdah.db)
+  app.js            the Express app (security, routes, error handling)
+  index.js          starts the app on this computer or a server
+  db.js             MongoDB connection and the Message, Subscriber, Donation models
   auth.js           admin login cookie
   mail.js           email notifications
   validate.js       input checks
@@ -34,7 +39,7 @@ src/
   payments/
     mpesa.js        Safaricom Daraja STK push
     stripe.js       Stripe Checkout + webhook check
-data/najdah.db      all saved data: BACK THIS UP
+All saved data lives in MongoDB Atlas (backups: Atlas → your cluster → Backup).
 ```
 
 ## Settings (.env)
