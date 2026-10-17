@@ -1,6 +1,11 @@
 // MongoDB (Atlas) through Mongoose. Three collections: messages, subscribers, donations.
 // Najdah can browse them in the Atlas dashboard (Database → Browse Collections).
+import dns from 'node:dns'
 import mongoose from 'mongoose'
+
+// Some computers' internet settings can't look up Atlas addresses ("querySrv ECONNREFUSED").
+// MONGODB_DNS=8.8.8.8,1.1.1.1 in .env makes the backend use public DNS instead. Not needed on servers.
+if (process.env.MONGODB_DNS) dns.setServers(process.env.MONGODB_DNS.split(',').map((s) => s.trim()))
 
 // Every document is sent to the website with `id`, `created_at` and `updated_at`, as before.
 const options = {
