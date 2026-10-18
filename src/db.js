@@ -46,8 +46,8 @@ const donationSchema = new mongoose.Schema(
     email: String,
     phone: String,
     status: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending' },
-    provider_ref: { type: String, index: true }, // M-Pesa CheckoutRequestID or Stripe session id
-    receipt: String, // M-Pesa receipt number or Stripe payment intent
+    provider_ref: { type: String, index: true }, // M-Pesa CheckoutRequestID or Pesapal order tracking id
+    receipt: String, // M-Pesa receipt number or Pesapal confirmation code
     note: String,
   },
   options,

@@ -34,24 +34,24 @@ src/
   validate.js       input checks
   routes/
     public.js       POST /api/contact, POST /api/newsletter, POST /api/newsletter/unsubscribe
-    donations.js    /api/donations/... (M-Pesa, Stripe, status)
+    donations.js    /api/donations/... (M-Pesa, Pesapal cards, status)
     admin.js        /api/admin/... (login, messages, subscribers, donations)
   payments/
     mpesa.js        Safaricom Daraja STK push
-    stripe.js       Stripe Checkout + webhook check
+    pesapal.js      Pesapal card payments (order, status check)
 All saved data lives in MongoDB Atlas (backups: Atlas → your cluster → Backup).
 ```
 
 ## Settings (.env)
 | Setting | What it is |
 | --- | --- |
-| `SITE_URL` | The website's public address (Stripe sends donors back here) |
+| `SITE_URL` | The website's public address (Pesapal sends card donors back here) |
 | `API_URL` | This backend's public address (Safaricom sends M-Pesa results here) |
 | `CORS_ORIGINS` | Website address(es) allowed to use this API |
 | `ADMIN_PASSWORD`, `SESSION_SECRET` | Staff dashboard login |
 | `SMTP_*`, `MAIL_TO` | Email account for notifications (without it, emails are printed in the log) |
 | `MPESA_*` | Safaricom Daraja keys |
-| `STRIPE_*` | Stripe keys |
+| `PESAPAL_*` | Pesapal keys and card currency |
 
 Each payment method switches on by itself once its keys are filled in.
 
@@ -59,9 +59,12 @@ Each payment method switches on by itself once its keys are filled in.
 `MPESA_ENV=sandbox`. Then apply for "Go Live" with Najdah's paybill/till number and set
 `MPESA_ENV=production`. `API_URL` must be a public https address Safaricom can reach.
 
-**Cards:** in Stripe, add a webhook to `<API_URL>/api/donations/stripe/webhook` for
-`checkout.session.completed` and `checkout.session.expired`, and put its signing secret in
-`STRIPE_WEBHOOK_SECRET`.
+**Cards (Pesapal):** test with `PESAPAL_ENV=sandbox` and the sandbox keys from
+https://developer.pesapal.com (Pesapal's test cards, no real money). For real donations, put the
+keys from Najdah's Pesapal merchant account in `PESAPAL_CONSUMER_KEY` / `PESAPAL_CONSUMER_SECRET`
+and set `PESAPAL_ENV=production`. The backend registers `<API_URL>/api/donations/pesapal/ipn` with
+Pesapal by itself; it logs the IPN id, which can be saved as `PESAPAL_IPN_ID`. Every result is
+confirmed with Pesapal before a donation is marked paid.
 
 ## Deploying
 Host it on any service that runs Node.js (a VPS, Render, Railway, cPanel "Setup Node.js

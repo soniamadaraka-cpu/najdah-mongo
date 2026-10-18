@@ -2,7 +2,7 @@ const env = process.env
 
 export const config = {
   port: Number(env.PORT) || 3001,
-  // Public address of the website (Stripe sends donors back here)
+  // Public address of the website (Pesapal sends card donors back here)
   siteUrl: (env.SITE_URL || 'http://localhost:5173').replace(/\/$/, ''),
   // Public address of this API (Safaricom sends payment results here)
   apiUrl: (env.API_URL || `http://localhost:${Number(env.PORT) || 3001}`).replace(/\/$/, ''),
@@ -35,17 +35,20 @@ export const config = {
     callbackToken: env.MPESA_CALLBACK_TOKEN || '',
   },
 
-  stripe: {
-    secretKey: env.STRIPE_SECRET_KEY || '',
-    webhookSecret: env.STRIPE_WEBHOOK_SECRET || '',
-    currency: (env.STRIPE_CURRENCY || 'usd').toLowerCase(),
+  pesapal: {
+    baseUrl:
+      env.PESAPAL_ENV === 'production' ? 'https://pay.pesapal.com/v3' : 'https://cybqa.pesapal.com/pesapalv3',
+    consumerKey: env.PESAPAL_CONSUMER_KEY || '',
+    consumerSecret: env.PESAPAL_CONSUMER_SECRET || '',
+    currency: (env.PESAPAL_CURRENCY || 'USD').toUpperCase(),
+    ipnId: env.PESAPAL_IPN_ID || '',
   },
 }
 
 export const mpesaEnabled = () =>
   Boolean(config.mpesa.consumerKey && config.mpesa.consumerSecret && config.mpesa.shortcode && config.mpesa.passkey)
 
-export const stripeEnabled = () => Boolean(config.stripe.secretKey)
+export const cardEnabled = () => Boolean(config.pesapal.consumerKey && config.pesapal.consumerSecret)
 
 if (config.isProd && (!config.adminPassword || !config.sessionSecret)) {
   throw new Error('ADMIN_PASSWORD and SESSION_SECRET must be set in production')

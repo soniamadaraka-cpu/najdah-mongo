@@ -22,9 +22,7 @@ app.use(
   }),
 )
 
-// Stripe's webhook needs the raw body, so JSON parsing skips that one route.
-const json = express.json({ limit: '50kb' })
-app.use((req, res, next) => (req.path === '/api/donations/stripe/webhook' ? next() : json(req, res, next)))
+app.use(express.json({ limit: '50kb' }))
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }))
 
