@@ -51,8 +51,10 @@ async function ipnId() {
 }
 
 // Creates the order and returns Pesapal's payment page address.
-export async function createOrder({ donationId, amount, currency, type, email, name }) {
+export async function createOrder({ donationId, amount, currency, type, email, name, lang }) {
   const [first, ...rest] = (name || '').trim().split(/\s+/)
+  // back to the donate page in the donor's language (/tr/donate, /ar/donate)
+  const donatePage = `${config.siteUrl}${lang && lang !== 'en' ? `/${lang}` : ''}/donate`
   const data = await call('Transactions/SubmitOrderRequest', {
     method: 'POST',
     body: {
@@ -60,8 +62,8 @@ export async function createOrder({ donationId, amount, currency, type, email, n
       currency,
       amount,
       description: `${type} donation to Najdah`.slice(0, 100),
-      callback_url: `${config.siteUrl}/donate?status=return&id=${donationId}`,
-      cancellation_url: `${config.siteUrl}/donate?status=cancelled`,
+      callback_url: `${donatePage}?status=return&id=${donationId}`,
+      cancellation_url: `${donatePage}?status=cancelled`,
       notification_id: await ipnId(),
       billing_address: {
         email_address: email,

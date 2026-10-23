@@ -90,11 +90,12 @@ router.post('/card', payLimit, async (req, res) => {
   const amount = v.wholeAmount(req.body.amount, currency === 'KES' ? { min: 10, max: 250000 } : { min: 1, max: 50000 })
   const email = v.email(req.body.email) // Pesapal needs it, and sends the receipt there
   const name = v.text(req.body.name, 'Name', { max: 120, required: false })
+  const lang = ['tr', 'ar'].includes(req.body.lang) ? req.body.lang : 'en' // the website's language
 
   const donation = await Donation.create({ method: 'card', type, amount, currency, email, name: name || undefined })
 
   try {
-    const { trackingId, url } = await createOrder({ donationId: donation.id, amount, currency, type, email, name })
+    const { trackingId, url } = await createOrder({ donationId: donation.id, amount, currency, type, email, name, lang })
     donation.provider_ref = trackingId
     await donation.save()
     res.status(201).json({ id: donation.id, url })
