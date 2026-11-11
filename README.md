@@ -34,37 +34,32 @@ src/
   validate.js       input checks
   routes/
     public.js       POST /api/contact, POST /api/newsletter, POST /api/newsletter/unsubscribe
-    donations.js    /api/donations/... (M-Pesa, Pesapal cards, status)
+    donations.js    /api/donations/... (IntaSend checkout, webhook, status)
     admin.js        /api/admin/... (login, messages, subscribers, donations)
   payments/
-    mpesa.js        Safaricom Daraja STK push
-    pesapal.js      Pesapal card payments (order, status check)
+    intasend.js     IntaSend checkout for M-Pesa and cards (create, status check)
 All saved data lives in MongoDB Atlas (backups: Atlas → your cluster → Backup).
 ```
 
 ## Settings (.env)
 | Setting | What it is |
 | --- | --- |
-| `SITE_URL` | The website's public address (Pesapal sends card donors back here) |
-| `API_URL` | This backend's public address (Safaricom sends M-Pesa results here) |
+| `SITE_URL` | The website's public address (IntaSend sends donors back here) |
+| `API_URL` | This backend's public address |
 | `CORS_ORIGINS` | Website address(es) allowed to use this API |
 | `ADMIN_PASSWORD`, `SESSION_SECRET` | Staff dashboard login |
 | `SMTP_*`, `MAIL_TO` | Email account for notifications (without it, emails are printed in the log) |
-| `MPESA_*` | Safaricom Daraja keys |
-| `PESAPAL_*` | Pesapal keys and card currency |
+| `INTASEND_*` | IntaSend publishable key, webhook challenge and card currency |
 
-Each payment method switches on by itself once its keys are filled in.
+**Payments (IntaSend):** donors pay by M-Pesa or card on IntaSend's secure checkout page and
+come back to the donate page. Online donations switch on once `INTASEND_PUBLISHABLE_KEY` is set;
+only the publishable key is used, never the secret key. Test with `INTASEND_ENV=sandbox` and keys
+from https://sandbox.intasend.com; for real donations use the live publishable key from Najdah's
+IntaSend account and set `INTASEND_ENV=production`.
 
-**M-Pesa:** create an app at https://developer.safaricom.co.ke and test with
-`MPESA_ENV=sandbox`. Then apply for "Go Live" with Najdah's paybill/till number and set
-`MPESA_ENV=production`. `API_URL` must be a public https address Safaricom can reach.
-
-**Cards (Pesapal):** test with `PESAPAL_ENV=sandbox` and the sandbox keys from
-https://developer.pesapal.com (Pesapal's test cards, no real money). For real donations, put the
-keys from Najdah's Pesapal merchant account in `PESAPAL_CONSUMER_KEY` / `PESAPAL_CONSUMER_SECRET`
-and set `PESAPAL_ENV=production`. The backend registers `<API_URL>/api/donations/pesapal/ipn` with
-Pesapal by itself; it logs the IPN id, which can be saved as `PESAPAL_IPN_ID`. Every result is
-confirmed with Pesapal before a donation is marked paid.
+In IntaSend → Developers → Webhooks, add `<API_URL>/api/donations/intasend/webhook` with the
+same challenge as `INTASEND_WEBHOOK_CHALLENGE`. Every result is confirmed with IntaSend before a
+donation is marked paid, so the webhook is a speed-up, not a source of truth.
 
 ## Deploying
 Host it on any service that runs Node.js (a VPS, Render, Railway, cPanel "Setup Node.js

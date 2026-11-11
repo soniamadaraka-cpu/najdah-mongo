@@ -2,7 +2,7 @@
   "name": "najdah-website-backend",
   "private": true,
   "version": "1.0.0",
-  "description": "API for the Najdah website: contact form, newsletter, donations (M-Pesa, Pesapal cards) and staff dashboard",
+  "description": "API for the Najdah website: contact form, newsletter, donations (M-Pesa and cards through IntaSend) and staff dashboard",
   "type": "module",
   "main": "src/index.js",
   "engines": {
