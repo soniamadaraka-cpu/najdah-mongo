@@ -50,7 +50,8 @@ router.post('/checkout', payLimit, async (req, res) => {
   const method = v.oneOf(req.body.method, 'Payment method', ['mpesa', 'card'])
   const currency = method === 'mpesa' ? 'KES' : config.intasend.cardCurrency
   const type = v.oneOf(req.body.type, 'Donation type', DONATION_TYPES)
-  const amount = v.wholeAmount(req.body.amount, currency === 'KES' ? { min: 10, max: 250000 } : { min: 1, max: 50000 })
+  // IntaSend's Tier-2 limit is KES 50,000 per payment (USD 350 stays under it)
+  const amount = v.wholeAmount(req.body.amount, currency === 'KES' ? { min: 10, max: 50000 } : { min: 1, max: 350 })
   // M-Pesa needs the phone for the PIN prompt; cards need an email for the receipt
   const phone = method === 'mpesa' ? v.kenyanPhone(req.body.phone) : undefined
   const email = method === 'card' ? v.email(req.body.email) : undefined
