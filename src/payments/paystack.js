@@ -49,7 +49,10 @@ export async function createCheckout({ donationId, method, type, amount, currenc
     },
   })
   if (!data.status || !data.data?.authorization_url) {
-    console.error('[paystack] checkout failed:', data.message || data)
+    // Which kind of key is set (never the key itself), since "Invalid key" is the usual setup mistake
+    const key = config.paystack.secretKey
+    const kind = /^sk_(live|test)_/.test(key) ? key.slice(0, 8) : key.startsWith('pk_') ? 'a PUBLIC key (pk_), use the SECRET key (sk_)' : 'not a Paystack secret key'
+    console.error(`[paystack] checkout failed: ${data.message || JSON.stringify(data)} (key set: ${kind}, ${key.length} characters)`)
     throw new HttpError(502, 'Online payments are unavailable right now, please try again')
   }
   return { checkoutId: data.data.access_code, url: data.data.authorization_url }

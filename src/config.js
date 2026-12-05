@@ -27,7 +27,8 @@ export const config = {
 
   paystack: {
     // sk_test_... (test mode, no real money) or sk_live_... from Paystack → Settings → API Keys & Webhooks
-    secretKey: env.PAYSTACK_SECRET_KEY || '',
+    // (spaces, line breaks and quotes copied along with the key are ignored)
+    secretKey: (env.PAYSTACK_SECRET_KEY || '').replace(/[\s"']/g, ''),
     // Currency of card gifts (KES, or USD once Paystack has switched USD on for the account).
     // M-Pesa gifts are always KES.
     cardCurrency: (env.PAYSTACK_CARD_CURRENCY || 'KES').toUpperCase(),
