@@ -4,7 +4,7 @@ import { Donation, isId } from '../db.js'
 import { config, paymentsEnabled } from '../config.js'
 import { notify } from '../mail.js'
 import * as v from '../validate.js'
-import { createCheckout, checkPayment } from '../payments/intasend.js'
+import { createCheckout, checkPayment, validWebhook } from '../payments/paystack.js'
 
 // Each type has the account name donors type when paying to the Paybill by hand (max 12 characters).
 // Keep in step with GIVING_TYPES in the website (najdah-website/src/data/giving.js).
@@ -41,27 +41,33 @@ async function markDonation(filter, { status, receipt, note }) {
 // Tells the donate page which payment methods are switched on.
 router.get('/options', (_req, res) => {
   const on = paymentsEnabled()
-  res.json({ types: DONATION_TYPES, mpesa: on, card: on ? { currency: config.intasend.cardCurrency } : false })
+  res.json({ types: DONATION_TYPES, mpesa: on, card: on ? { currency: config.paystack.cardCurrency } : false })
 })
 
-// Starts a donation and returns IntaSend's payment page, where the donor pays by M-Pesa or card.
+// Highest single gift: Safaricom's M-Pesa limit is KES 250,000 per payment; cards are capped the same.
+const LIMITS = { KES: { min: 10, max: 250000 }, USD: { min: 1, max: 2000 } }
+
+// Starts a donation and returns Paystack's payment page, where the donor pays by M-Pesa or card.
 router.post('/checkout', payLimit, async (req, res) => {
   if (!paymentsEnabled()) throw new v.HttpError(503, 'Online donations are not switched on yet')
   const method = v.oneOf(req.body.method, 'Payment method', ['mpesa', 'card'])
-  const currency = method === 'mpesa' ? 'KES' : config.intasend.cardCurrency
+  const currency = method === 'mpesa' ? 'KES' : config.paystack.cardCurrency
   const type = v.oneOf(req.body.type, 'Donation type', DONATION_TYPES)
-  // IntaSend's Tier-2 limit is KES 50,000 per payment (USD 350 stays under it)
-  const amount = v.wholeAmount(req.body.amount, currency === 'KES' ? { min: 10, max: 50000 } : { min: 1, max: 350 })
-  // M-Pesa needs the phone for the PIN prompt; cards need an email for the receipt
+  const amount = v.wholeAmount(req.body.amount, LIMITS[currency] ?? LIMITS.KES)
+  // M-Pesa: the phone is kept with the gift; cards need an email for the receipt
   const phone = method === 'mpesa' ? v.kenyanPhone(req.body.phone) : undefined
   const email = method === 'card' ? v.email(req.body.email) : undefined
   const name = v.text(req.body.name, 'Name', { max: 120, required: false })
   const lang = ['tr', 'ar'].includes(req.body.lang) ? req.body.lang : 'en' // the website's language
 
-  const donation = await Donation.create({ method, type, amount, currency, phone, email, name: name || undefined })
+  const donation = await Donation.create({
+    method, type, amount, currency, phone, email, name: name || undefined, provider: 'paystack',
+  })
 
   try {
-    const { checkoutId, url } = await createCheckout({ donationId: donation.id, method, amount, currency, email, phone, name, lang })
+    const { checkoutId, url } = await createCheckout({
+      donationId: donation.id, method, type, amount, currency, email, phone, name, lang,
+    })
     donation.provider_ref = checkoutId
     await donation.save()
     res.status(201).json({ id: donation.id, url })
@@ -71,45 +77,37 @@ router.post('/checkout', payLimit, async (req, res) => {
   }
 })
 
-// Asks IntaSend for the real result and records it.
+// Asks Paystack for the real result and records it. (The donation id is the Paystack reference.)
 async function refresh(row) {
-  const result = await checkPayment(row.invoice)
+  const result = await checkPayment(row.id, { amount: row.amount, currency: row.currency })
   if (result.status === 'pending') return row
   return markDonation({ _id: row._id }, result)
 }
 
-// IntaSend posts here whenever a payment changes (set up under Webhooks in IntaSend's dashboard).
-// The event only says which payment; the result itself is fetched from IntaSend.
-router.post('/intasend/webhook', async (req, res) => {
-  const { challenge, api_ref: ref, invoice_id: invoice } = req.body ?? {}
-  if (!config.intasend.webhookChallenge || challenge !== config.intasend.webhookChallenge) {
-    return res.status(403).json({ ok: false })
-  }
+// Paystack posts here whenever a payment changes (Paystack → Settings → API Keys & Webhooks).
+// The signature proves it came from Paystack; the result itself is still fetched from Paystack.
+router.post('/paystack/webhook', async (req, res) => {
+  if (!validWebhook(req.rawBody, req.get('x-paystack-signature'))) return res.status(401).json({ ok: false })
+  const ref = req.body?.data?.reference
   const row = isId(ref) ? await Donation.findById(ref) : null
-  if (row && invoice && row.status === 'pending') {
-    row.invoice = String(invoice)
-    await row.save()
+  if (row && row.provider === 'paystack' && row.status === 'pending') {
     try {
       await refresh(row)
     } catch (err) {
-      console.error('[intasend] webhook check failed:', err.message)
-      return res.status(500).json({ ok: false }) // IntaSend tries again later
+      console.error('[paystack] webhook check failed:', err.message)
+      return res.status(500).json({ ok: false }) // Paystack tries again later
     }
   }
   res.json({ ok: true })
 })
 
-// The donate page polls this after the donor comes back from IntaSend. The return link carries
-// IntaSend's invoice id (?invoice=...), so pending payments are checked with IntaSend directly,
-// in case the webhook hasn't arrived (it never reaches a computer without a public address).
+// The donate page polls this after the donor comes back from Paystack. Pending payments are checked
+// with Paystack directly, in case the webhook hasn't arrived (it never reaches a computer without a
+// public address).
 router.get('/:id/status', async (req, res) => {
   let row = isId(req.params.id) ? await Donation.findById(req.params.id) : null
   if (!row) throw new v.HttpError(404, 'Donation not found')
-  if (row.status === 'pending' && !row.invoice && typeof req.query.invoice === 'string' && req.query.invoice) {
-    row.invoice = req.query.invoice.slice(0, 64)
-    await row.save()
-  }
-  if (row.status === 'pending' && row.invoice && paymentsEnabled()) {
+  if (row.status === 'pending' && row.provider === 'paystack' && paymentsEnabled()) {
     row = (await refresh(row).catch(() => null)) ?? row
   }
   res.json({

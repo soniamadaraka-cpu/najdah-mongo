@@ -34,32 +34,37 @@ src/
   validate.js       input checks
   routes/
     public.js       POST /api/contact, POST /api/newsletter, POST /api/newsletter/unsubscribe
-    donations.js    /api/donations/... (IntaSend checkout, webhook, status)
+    donations.js    /api/donations/... (Paystack checkout, webhook, status)
     admin.js        /api/admin/... (login, messages, subscribers, donations)
   payments/
-    intasend.js     IntaSend checkout for M-Pesa and cards (create, status check)
+    paystack.js     Paystack checkout for M-Pesa and cards (create, status check, webhook signature)
 All saved data lives in MongoDB Atlas (backups: Atlas → your cluster → Backup).
 ```
 
 ## Settings (.env)
 | Setting | What it is |
 | --- | --- |
-| `SITE_URL` | The website's public address (IntaSend sends donors back here) |
+| `SITE_URL` | The website's public address (Paystack sends donors back here) |
 | `API_URL` | This backend's public address |
 | `CORS_ORIGINS` | Website address(es) allowed to use this API |
 | `ADMIN_PASSWORD`, `SESSION_SECRET` | Staff dashboard login |
 | `SMTP_*`, `MAIL_TO` | Email account for notifications (without it, emails are printed in the log) |
-| `INTASEND_*` | IntaSend publishable key, webhook challenge and card currency |
+| `PAYSTACK_*` | Paystack secret key, card currency and the email used for M-Pesa receipts |
 
-**Payments (IntaSend):** donors pay by M-Pesa or card on IntaSend's secure checkout page and
-come back to the donate page. Online donations switch on once `INTASEND_PUBLISHABLE_KEY` is set;
-only the publishable key is used, never the secret key. Test with `INTASEND_ENV=sandbox` and keys
-from https://sandbox.intasend.com; for real donations use the live publishable key from Najdah's
-IntaSend account and set `INTASEND_ENV=production`.
+**Payments (Paystack):** donors pay by M-Pesa or card on Paystack's secure checkout page and
+come back to the donate page. Online donations switch on once `PAYSTACK_SECRET_KEY` is set
+(Paystack → Settings → API Keys & Webhooks). A `sk_test_...` key takes test payments only (no
+real money); the `sk_live_...` key takes real donations. The secret key stays on the server and is
+never sent to the website.
 
-In IntaSend → Developers → Webhooks, add `<API_URL>/api/donations/intasend/webhook` with the
-same challenge as `INTASEND_WEBHOOK_CHALLENGE`. Every result is confirmed with IntaSend before a
-donation is marked paid, so the webhook is a speed-up, not a source of truth.
+Card gifts are in `PAYSTACK_CARD_CURRENCY` (KES by default; set USD only after Paystack has
+switched USD on for the account). Paystack needs an email for every payment, so M-Pesa gifts use
+`PAYSTACK_FALLBACK_EMAIL` (default: `MAIL_TO`) and their Paystack receipts go to Najdah.
+
+In Paystack → Settings → API Keys & Webhooks, set the Webhook URL to
+`<API_URL>/api/donations/paystack/webhook` (in both test and live mode). Webhooks are checked
+against Paystack's signature, and every result is confirmed with Paystack (amount and currency
+included) before a donation is marked paid, so the webhook is a speed-up, not a source of truth.
 
 ## Deploying
 Host it on any service that runs Node.js (a VPS, Render, Railway, cPanel "Setup Node.js

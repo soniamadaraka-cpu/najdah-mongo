@@ -46,9 +46,10 @@ const donationSchema = new mongoose.Schema(
     email: String,
     phone: String,
     status: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending' },
-    provider_ref: { type: String, index: true }, // IntaSend checkout id (Safaricom/Pesapal ids on older gifts)
-    invoice: String, // IntaSend invoice id, known once the donor starts paying
-    receipt: String, // M-Pesa receipt number, or IntaSend invoice id for cards
+    provider: String, // 'paystack' (empty on older gifts, made through IntaSend, Pesapal or Safaricom)
+    provider_ref: { type: String, index: true }, // Paystack access code (older gifts: that provider's id)
+    invoice: String, // older IntaSend gifts only
+    receipt: String, // M-Pesa receipt number, or Paystack reference for cards
     note: String,
   },
   options,

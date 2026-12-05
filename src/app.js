@@ -22,7 +22,15 @@ app.use(
   }),
 )
 
-app.use(express.json({ limit: '50kb' }))
+// Keeps the exact bytes too: Paystack's webhook signature is checked against them
+app.use(
+  express.json({
+    limit: '50kb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf
+    },
+  }),
+)
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }))
 
